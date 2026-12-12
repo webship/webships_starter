@@ -21,6 +21,12 @@
       "url": "https://packages.drupal.org/8"
     }
   },
+  "funding": [
+    {
+      "type": "other",
+      "url": "https://webship.co/sponsor"
+    }
+  ],
   "require": {
     "drupal/better_exposed_filters": "^7",
     "drupal/core": "^11.4 || ^12",

@@ -42,3 +42,7 @@ cache afterwards.
 
 CORS lives in `sites/default/services.yml` under `cors.config`. No module or
 recipe can ship it, so set it per site.
+
+## Sponsor
+
+This project is free and open source. If it helps your team, please [sponsor Webship](https://webship.co/sponsor). Sponsorship keeps the Webship projects working with every new Drupal release.
