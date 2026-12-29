@@ -28,7 +28,7 @@
     }
   ],
   "require": {
-    "drupal/better_exposed_filters": "^7",
+    "drupal/better_exposed_filters": "~7.1.0 || ^8",
     "drupal/core": "^11.4 || ^12",
     "drupal/ui_suite_uikit": "^1.0",
     "drupal/uikit_admin": "~4.0",
