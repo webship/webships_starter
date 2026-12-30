@@ -1,42 +1,72 @@
 ################
-# GitLab CI for a Webship site template (a Composer "drupal-recipe" package).
+# GitLab CI for the Webships API Starter site template (a drupal-recipe project).
 #
-# A recipe ships no PHP and no front-end assets, so the pipeline only validates
-# composer.json and the recipe file itself.
+# The drupal.org GitLab templates build a Drupal site with this recipe in
+# recipes/webships_starter, then run composer-lint and cspell. The `recipe` job
+# below installs Drupal from the recipe to prove that it applies.
 # Documentation: https://project.pages.drupalcode.org/gitlab_templates/
 ################
 include:
   - project: $_GITLAB_TEMPLATES_REPO
     ref: $_GITLAB_TEMPLATES_REF
     file:
-      - "/includes/include.drupalci.variables.yml"
-      - "/includes/include.drupalci.workflows.yml"
+      - '/includes/include.drupalci.main.yml'
+      - '/includes/include.drupalci.variables.yml'
+      - '/includes/include.drupalci.workflows.yml'
 
 variables:
-  _TARGET_PHP: "8.5"
-  DRUPAL_CORE: "11.4.x-dev"
-  COMPOSER_NO_INTERACTION: "1"
+  # Build and test with Drupal 12 (set in the composer job below) and PHP 8.6.
+  _TARGET_PHP: "8.6"
+  # Drupal 11.5 too, on every pipeline, as a job that must pass.
+  OPT_IN_TEST_PREVIOUS_MINOR: 1
+  _AUTORUN_PREVIOUS_MINOR: "all"
+  CORE_PREVIOUS_MINOR: "~11.5.0"
+  # No PHP, JavaScript, CSS or PHPUnit tests here: the recipe YAML is checked
+  # by applying the recipe.
+  SKIP_ESLINT: '1'
+  SKIP_PHPCS: '1'
+  SKIP_PHPSTAN: '1'
+  SKIP_PHPUNIT: '1'
+  SKIP_STYLELINT: '1'
+  _COMPOSER_YARN_INSTALL: '0'
+  # composer-lint and cspell must pass.
+  _ALL_VALIDATE_ALLOW_FAILURE: '0'
+  # composer-patches writes patches.lock.json into the build.
+  _CSPELL_IGNORE_PATHS: '"patches.lock.json"'
 
-default:
-  image: $_CONFIG_DOCKERHUB_ROOT/php-$_TARGET_PHP-$_TARGET_PHP_IMAGE_VARIANT:$_TARGET_PHP_IMAGE_TAG
-  interruptible: true
+composer:
+  variables:
+    # The CI templates give the composer job their stable core (11.5): build Drupal 12.
+    DRUPAL_CORE: "^12"
+    # Modules without a Drupal 12 release yet: the Drupal Lenient Composer plugin lets them in;
+    # webship/patches (require-dev) patches them, as on Webship sites.
+    _LENIENT_ALLOW_LIST: "consumers,field_group,nouislider_js,openapi,openapi_jsonapi,openapi_rest,openapi_ui,openapi_ui_swagger,restui,schemata,schemata_json_schema,simple_oauth,smart_trim,webform"
 
-stages:
-  - validate
-
-composer validate:
-  stage: validate
-  script:
-    - composer --version
-    # The Webship packages use exact x-dev versions on purpose, so no --strict.
-    - composer validate
-
-# The recipe must declare a name, a description and a type.
+# Install Drupal from the recipe, and check the result.
 recipe:
-  stage: validate
+  extends: .testing-job-base
+  needs: [composer]
+  # Only the database: no browser is needed.
+  services:
+    - name: $_CONFIG_DOCKERHUB_ROOT/$_TARGET_DB_TYPE-$_TARGET_DB_VERSION:$_TARGET_DB_IMAGE_TAG
+      alias: database
   script:
-    - test -f recipe.yml
-    - grep -q "^name:" recipe.yml
-    - grep -q "^description:" recipe.yml
-    - grep -q "^type:" recipe.yml
-    - echo "recipe.yml declares a name, a description and a type"
+    - cd $CI_PROJECT_DIR
+    - test "$COMPOSER_END_CODE" = "0"
+    # Run the Drush PHP script directly: vendor/bin/drush is a shell proxy.
+    - export DRUSH="php -d memory_limit=-1 $CI_PROJECT_DIR/vendor/drush/drush/drush.php --root=$CI_PROJECT_DIR/$_WEB_ROOT"
+    - $DRUSH site:install $CI_PROJECT_DIR/recipes/$PROJECT_NAME -y
+      --db-url=mysql://$MYSQL_USER:$MYSQL_PASSWORD@database/$MYSQL_DATABASE
+      --account-name=admin --account-pass=admin --site-name="Webships"
+    - $DRUSH status --fields=drupal-version,db-status,theme
+    # The UIkit themes: UI Suite UIkit for the site, UIkit Admin for the back office.
+    - test "$($DRUSH php:eval 'print \Drupal::config("system.theme")->get("default");')" = "ui_suite_uikit"
+    - test "$($DRUSH php:eval 'print \Drupal::config("system.theme")->get("admin");')" = "uikit_admin"
+    # The gallery: web apps and organizations, searched, with exposed filters.
+    - test "$($DRUSH php:eval 'print \Drupal::config("node.type.webapp")->get("type");')" = "webapp"
+    - test "$($DRUSH php:eval 'print \Drupal::config("node.type.organization")->get("type");')" = "organization"
+    - $DRUSH pm:list --status=enabled --format=list | grep -qx search_node
+    - $DRUSH pm:list --status=enabled --format=list | grep -qx better_exposed_filters
+    # The API (Web API) and the dashboards (Web Dashboard) are installed.
+    - $DRUSH pm:list --status=enabled --format=list | grep -qx webapi
+    - $DRUSH pm:list --status=enabled --format=list | grep -qx webdashboard
