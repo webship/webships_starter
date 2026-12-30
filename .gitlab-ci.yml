@@ -33,6 +33,8 @@ variables:
   _ALL_VALIDATE_ALLOW_FAILURE: '0'
   # composer-patches writes patches.lock.json into the build.
   _CSPELL_IGNORE_PATHS: '"patches.lock.json"'
+  # Webship names and the machine names of the gallery.
+  _CSPELL_WORDS: 'webapi,webapps,webdash,webship,wepapp'
 
 composer:
   variables:
